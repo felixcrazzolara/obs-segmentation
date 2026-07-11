@@ -1,0 +1,43 @@
+# Project Entrypoint
+
+## How to Use This File
+When the user writes "continue with project.txt", read this file first to orient yourself,
+then check the current stage and todos, and proceed with the next actionable task.
+
+---
+
+## Key Files
+
+| File | Purpose |
+|------|---------|
+| project_goal.txt  | High-level goal and success criteria |
+| assumptions.txt   | All assumptions — must be confirmed before acting |
+| todos.txt         | Master task list, organized by stage |
+| docs/             | Longer plans and notes produced during work |
+
+---
+
+## What to do when "continue with project.txt" is called:
+1. Read assumptions.txt — identify any OPEN assumptions not yet discussed this session.
+   Present them for confirmation.
+2. Read todos.txt — find the first incomplete task in the current stage.
+3. Execute that task (or ask the user if a decision is needed).
+4. Update todos.txt (mark completed items) and assumptions.txt (mark confirmed items).
+5. Report what was done and what comes next.
+
+---
+
+## Current Stage: COMPLETE
+
+## Stage Tracker
+
+| Stage | Name | Status |
+|-------|------|--------|
+| 1 | Web Front-End (live camera + segmentation preview) | Complete |
+| 2 | Dataset Generation (SAM 2 + Label Studio) | Complete |
+| 3 | Fine-Tuning | Complete |
+| 4 | OBS Integration | Complete |
+
+---
+
+## Notes / Decisions Log

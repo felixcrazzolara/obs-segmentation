@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+torch
+transformers==4.40.0
+accelerate
+Pillow
+numpy
+opencv-python
+onnx
+albumentations
+evaluate

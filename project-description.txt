@@ -1,0 +1,6 @@
+I want to create a fork of the obs plugin:
+git@github.com:royshil/obs-backgroundremoval.git
+
+The problem is that their segmentation doesn't work well for me. The goal is to train a new segmentation model and make it available in the modified plugin. The project phases I see are:
+1. Check segformer_hat_finetuning.md for an implementation of the segmentation network.
+2. Build a small web-based front-end that uses my camera and the segmentation network to show the initial performance of the network. We will then take it from there based on the performance.

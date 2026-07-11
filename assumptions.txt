@@ -1,0 +1,9 @@
+## Assumptions
+
+| # | Assumption | Status |
+|---|------------|--------|
+| 1 | User has an NVIDIA RTX GPU available for inference and training | CONFIRMED |
+| 2 | Python backend (FastAPI) preferred over in-browser ONNX inference | CONFIRMED |
+| 3 | Front-end should show both original webcam feed and background-removed feed | CONFIRMED |
+| 4 | Base model s3nh/SegFormer-b0-person-segmentation will be used for initial preview | OPEN |
+| 5 | Fine-tuning is needed (will be confirmed after reviewing base model performance in Stage 1) | OPEN |

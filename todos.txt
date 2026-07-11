@@ -1,0 +1,26 @@
+## Stage 1 — Web Front-End (live camera + segmentation preview)
+
+- [x] Set up project files (project_goal.txt, assumptions.txt, todos.txt)
+- [x] Create Python backend (FastAPI + SegFormer inference)
+- [x] Create HTML/JS front-end (webcam capture, two-panel display)
+- [x] Write requirements.txt
+- [x] Smoke test end-to-end
+
+## Stage 2 — Dataset Generation
+
+- [x] Script: capture webcam frames
+- [x] Script: run SAM 2 batch inference to generate initial masks
+- [x] Set up Label Studio for mask correction
+- [x] Export corrected masks in SegFormer training format
+
+## Stage 3 — Fine-Tuning
+
+- [x] Run train.py to fine-tune SegFormer-B0 (./train.sh)
+- [x] Evaluate — model eval page added (/eval)
+- [x] Export to ONNX (BHWC output, plugin-compatible)
+
+## Stage 4 — OBS Integration
+
+- [x] Copy ONNX model into obs-backgroundremoval model directory
+- [x] Build and install obs-backgroundremoval plugin with ORT GPU support
+- [x] Verify plugin loads and runs the custom model

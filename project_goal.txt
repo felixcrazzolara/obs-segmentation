@@ -1,0 +1,17 @@
+## Goal
+
+Fine-tune a SegFormer-B0 person segmentation model that correctly includes the
+user's hat, and integrate it into the obs-backgroundremoval OBS plugin.
+
+## Success Criteria
+
+1. Web front-end shows live webcam feed with mask overlay — hat is correctly
+   included in the person mask.
+2. Fine-tuned ONNX model loads and runs correctly in obs-backgroundremoval.
+3. Real-time performance is acceptable (≥15 fps) in OBS on the user's RTX GPU.
+
+## Reference
+
+- Base model: s3nh/SegFormer-b0-person-segmentation
+- Fine-tuning guide: segformer_hat_finetuning.md
+- OBS plugin: https://github.com/royshil/obs-backgroundremoval

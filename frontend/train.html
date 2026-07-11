@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Train</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #111; color: #eee; font-family: sans-serif; display: flex; height: 100vh; }
+    #content { padding: 24px; flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    nav { width: 72px; background: #161616; border-right: 1px solid #2a2a2a; display: flex; flex-direction: column; align-items: center; padding-top: 16px; gap: 4px; flex-shrink: 0; }
+    nav a { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 62px; padding: 10px 0; border-radius: 8px; text-decoration: none; color: #555; font-size: 0.65rem; letter-spacing: 0.05em; text-transform: uppercase; }
+    nav a:hover { background: #222; color: #aaa; }
+    nav a.active { background: #1e2a1e; color: #7cf; }
+    nav a svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    h1 { font-size: 1.1rem; color: #aaa; letter-spacing: 0.05em; }
+    #btn-train { padding: 10px 28px; background: #2e7d32; color: #fff; border: none; border-radius: 6px; font-size: 0.9rem; cursor: pointer; align-self: flex-start; }
+    #btn-train:hover:not(:disabled) { background: #388e3c; }
+    #btn-train:disabled { background: #333; color: #666; cursor: default; }
+    #state { font-size: 0.8rem; color: #777; }
+    #chart-wrap { position: relative; width: 100%; height: 220px; flex-shrink: 0; }
+    #chart { width: 100%; height: 100%; border-radius: 6px; background: #0d0d0d; border: 1px solid #222; }
+    #legend { position: absolute; top: 10px; right: 14px; display: flex; gap: 14px; font-size: 0.7rem; color: #888; pointer-events: none; }
+    #legend span::before { content: '—'; margin-right: 4px; }
+    #legend .l-train::before  { color: #7cf; }
+    #legend .l-eval::before   { color: #fa3; }
+    #legend .l-iou::before    { color: #4caf50; }
+    #log { background: #0d0d0d; border: 1px solid #222; border-radius: 6px; padding: 12px; height: 180px; overflow-y: auto; font-family: monospace; font-size: 0.75rem; color: #9e9e9e; white-space: pre-wrap; word-break: break-all; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+<nav>
+  <a href="/" title="Preview">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/></svg>
+    Live
+  </a>
+  <a href="/annotate" title="Annotate">
+    <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+    Label
+  </a>
+  <a href="/eval" title="Evaluation">
+    <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+    Eval
+  </a>
+  <a href="/train" class="active" title="Train">
+    <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+    Train
+  </a>
+</nav>
+<div id="content">
+  <h1>Train Model</h1>
+  <button id="btn-train">Start Training</button>
+  <div id="state"></div>
+  <div id="chart-wrap">
+    <canvas id="chart"></canvas>
+    <div id="legend">
+      <span class="l-train">Train loss</span>
+      <span class="l-eval">Eval loss</span>
+      <span class="l-iou">Eval IoU</span>
+    </div>
+  </div>
+  <div id="log"></div>
+</div>
+
+<script>
+  const port  = new URLSearchParams(window.location.search).get('port') || window.location.port || '8000';
+  const API   = `http://localhost:${port}`;
+  const btn   = document.getElementById('btn-train');
+  const state = document.getElementById('state');
+  const log   = document.getElementById('log');
+  const canvas = document.getElementById('chart');
+  const ctx    = canvas.getContext('2d');
+
+  // { epoch, loss } and { epoch, eval_loss, eval_mean_iou }
+  let trainPts = [], evalPts = [];
+
+  function parseLogLine(line) {
+    // HF Trainer emits lines like: {'loss': 0.123, 'epoch': 5.0}
+    const m = line.match(/\{([^}]+)\}/);
+    if (!m) return null;
+    try {
+      return JSON.parse(m[0].replace(/'/g, '"'));
+    } catch { return null; }
+  }
+
+  function drawChart() {
+    const W = canvas.offsetWidth, H = canvas.offsetHeight;
+    canvas.width = W; canvas.height = H;
+    const PAD = { top: 16, right: 16, bottom: 28, left: 42 };
+    const cw = W - PAD.left - PAD.right;
+    const ch = H - PAD.top  - PAD.bottom;
+
+    ctx.clearRect(0, 0, W, H);
+
+    const allEpochs = [...trainPts.map(p => p.epoch), ...evalPts.map(p => p.epoch)];
+    const allLoss   = [...trainPts.map(p => p.loss),  ...evalPts.map(p => p.eval_loss)];
+    if (allEpochs.length === 0) return;
+
+    const maxEpoch = Math.max(...allEpochs);
+    const minLoss  = Math.max(0, Math.min(...allLoss) - 0.02);
+    const maxLoss  = Math.max(...allLoss) + 0.02;
+
+    function ex(epoch) { return PAD.left + (epoch / Math.max(maxEpoch, 1)) * cw; }
+    function ey(val)   { return PAD.top  + (1 - (val - minLoss) / (maxLoss - minLoss)) * ch; }
+    // IoU on its own 0–1 scale on the right
+    function iy(iou)   { return PAD.top  + (1 - iou) * ch; }
+
+    // Grid lines
+    ctx.strokeStyle = '#1e1e1e';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const y = PAD.top + (i / 4) * ch;
+      ctx.beginPath(); ctx.moveTo(PAD.left, y); ctx.lineTo(PAD.left + cw, y); ctx.stroke();
+    }
+
+    // Y axis labels (loss)
+    ctx.fillStyle = '#555'; ctx.font = '10px sans-serif'; ctx.textAlign = 'right';
+    for (let i = 0; i <= 4; i++) {
+      const val = maxLoss - (i / 4) * (maxLoss - minLoss);
+      ctx.fillText(val.toFixed(2), PAD.left - 4, PAD.top + (i / 4) * ch + 4);
+    }
+
+    // X axis labels (epoch)
+    ctx.textAlign = 'center';
+    const epochTicks = Math.min(6, Math.ceil(maxEpoch));
+    for (let i = 0; i <= epochTicks; i++) {
+      const ep = (i / epochTicks) * maxEpoch;
+      ctx.fillText(Math.round(ep), ex(ep), H - 6);
+    }
+
+    function drawLine(pts, xf, yf, color) {
+      if (pts.length < 1) return;
+      ctx.strokeStyle = color; ctx.lineWidth = 2;
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        const x = xf(p), y = yf(p);
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      // dot on last point
+      const last = pts[pts.length - 1];
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(xf(last), yf(last), 3, 0, Math.PI * 2); ctx.fill();
+    }
+
+    drawLine(trainPts, p => ex(p.epoch), p => ey(p.loss),       '#7cf');
+    drawLine(evalPts,  p => ex(p.epoch), p => ey(p.eval_loss),  '#fa3');
+    drawLine(evalPts.filter(p => p.eval_mean_iou != null),
+                       p => ex(p.epoch), p => iy(p.eval_mean_iou), '#4caf50');
+  }
+
+  let es = null;
+
+  async function checkStatus() {
+    const res = await fetch(`${API}/train/status`);
+    const data = await res.json();
+    if (data.state === 'running') {
+      btn.disabled = true;
+      state.textContent = 'Training in progress…';
+      attachStream();
+    } else if (data.state === 'done') {
+      state.textContent = `Last run finished (exit code ${data.returncode}).`;
+    }
+  }
+
+  function attachStream() {
+    if (es) return;
+    es = new EventSource(`${API}/train/logs`);
+    es.onmessage = (e) => {
+      if (e.data === '__DONE__') {
+        es.close(); es = null;
+        btn.disabled = false;
+        state.textContent = 'Training complete. Eval cache cleared — visit /eval to see updated results.';
+        return;
+      }
+      log.textContent += e.data + '\n';
+      log.scrollTop = log.scrollHeight;
+
+      const parsed = parseLogLine(e.data);
+      if (parsed && parsed.epoch != null) {
+        if (parsed.loss != null)      trainPts.push(parsed);
+        if (parsed.eval_loss != null) evalPts.push(parsed);
+        drawChart();
+      }
+    };
+    es.onerror = () => { es.close(); es = null; btn.disabled = false; };
+  }
+
+  btn.onclick = async () => {
+    log.textContent = '';
+    trainPts = []; evalPts = [];
+    drawChart();
+    btn.disabled = true;
+    state.textContent = 'Starting…';
+    const res = await fetch(`${API}/train/start`, { method: 'POST' });
+    const data = await res.json();
+    if (data.state === 'already_running') {
+      state.textContent = 'Already running.';
+      attachStream();
+      return;
+    }
+    state.textContent = 'Training in progress…';
+    attachStream();
+  };
+
+  window.addEventListener('resize', drawChart);
+  checkStatus();
+</script>
+</body>
+</html>

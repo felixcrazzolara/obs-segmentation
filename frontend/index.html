@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Segmentation Preview</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #111; color: #eee; font-family: sans-serif; display: flex; flex-direction: row; height: 100vh; }
+    #content { display: flex; flex-direction: column; align-items: center; padding: 24px; gap: 16px; flex: 1; overflow: auto; }
+    nav { width: 72px; background: #161616; border-right: 1px solid #2a2a2a; display: flex; flex-direction: column; align-items: center; padding-top: 16px; gap: 4px; flex-shrink: 0; }
+    nav a { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 62px; padding: 10px 0; border-radius: 8px; text-decoration: none; color: #555; font-size: 0.65rem; letter-spacing: 0.05em; text-transform: uppercase; }
+    nav a:hover { background: #222; color: #aaa; }
+    nav a.active { background: #1e2a1e; color: #7cf; }
+    nav a svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    h1 { font-size: 1.1rem; letter-spacing: 0.05em; color: #aaa; }
+    #panels { display: flex; gap: 16px; }
+    .panel { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .panel span { font-size: 0.75rem; color: #888; text-transform: uppercase; letter-spacing: 0.08em; }
+    canvas { border-radius: 6px; background: #222; }
+    #status { font-size: 0.75rem; color: #555; }
+    #btn-capture { padding: 8px 20px; background: #1565c0; color: #fff; border: none; border-radius: 6px; font-size: 0.85rem; cursor: pointer; }
+    #btn-capture:hover { background: #1976d2; }
+    #btn-capture:disabled { background: #333; color: #666; cursor: default; }
+    #capture-msg { font-size: 0.75rem; color: #4caf50; min-height: 1em; }
+  </style>
+</head>
+<body>
+<nav>
+  <a href="/" class="active" title="Preview">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/></svg>
+    Live
+  </a>
+  <a href="/annotate" title="Annotate">
+    <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+    Label
+  </a>
+  <a href="/eval" title="Evaluation">
+    <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+    Eval
+  </a>
+  <a href="/train" title="Train">
+    <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+    Train
+  </a>
+</nav>
+<div id="content">
+  <h1>Segmentation Preview</h1>
+  <div id="panels">
+    <div class="panel"><span>Original</span><canvas id="original" width="640" height="480"></canvas></div>
+    <div class="panel"><span>Background Removed</span><canvas id="masked" width="640" height="480"></canvas></div>
+  </div>
+  <div id="status">Starting camera…</div>
+  <button id="btn-capture" disabled>Capture Frame</button>
+  <div id="capture-msg"></div>
+
+  <!-- Hidden elements for processing -->
+  <video id="video" autoplay playsinline style="display:none"></video>
+  <canvas id="capture" width="640" height="480" style="display:none"></canvas>
+</div>
+
+  <script>
+    const video    = document.getElementById('video');
+    const capture  = document.getElementById('capture');
+    const ctxCap   = capture.getContext('2d');
+    const ctxOrig  = document.getElementById('original').getContext('2d');
+    const ctxMask  = document.getElementById('masked').getContext('2d');
+    const status   = document.getElementById('status');
+
+    const port     = new URLSearchParams(window.location.search).get('port') || window.location.port || '8000';
+    const BACKEND  = `http://localhost:${port}/segment`;
+    const FPS      = 10;
+    const W = 640, H = 480;
+
+    let busy = false;
+
+    async function startCamera() {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: W, height: H } });
+      video.srcObject = stream;
+      await video.play();
+      status.textContent = 'Camera active — connecting to backend…';
+      btnCapture.disabled = false;
+      setInterval(processFrame, 1000 / FPS);
+    }
+
+    async function processFrame() {
+      if (busy) return;
+      busy = true;
+
+      // Draw current frame
+      ctxCap.drawImage(video, 0, 0, W, H);
+      ctxOrig.drawImage(video, 0, 0, W, H);
+
+      const dataUrl = capture.toDataURL('image/jpeg', 0.8);
+      try {
+        const res = await fetch(BACKEND, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: dataUrl }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const { mask: maskUrl } = await res.json();
+
+        // Load mask image
+        const maskImg = new Image();
+        maskImg.src = maskUrl;
+        await maskImg.decode();
+
+        // Draw composited result: original frame where mask=person, transparent elsewhere
+        ctxMask.clearRect(0, 0, W, H);
+        ctxMask.drawImage(video, 0, 0, W, H);
+
+        // Use mask to cut out background
+        const offscreen = new OffscreenCanvas(W, H);
+        const octx = offscreen.getContext('2d');
+        octx.drawImage(maskImg, 0, 0, W, H);
+        const maskData = octx.getImageData(0, 0, W, H);
+
+        const frameData = ctxMask.getImageData(0, 0, W, H);
+        for (let i = 0; i < frameData.data.length; i += 4) {
+          // mask PNG: white (255) = person, black (0) = background
+          const m = maskData.data[i]; // R channel
+          frameData.data[i + 3] = m;  // set alpha
+        }
+        ctxMask.putImageData(frameData, 0, 0);
+
+        status.textContent = `Running at ${FPS} fps`;
+      } catch (e) {
+        status.textContent = `Error: ${e.message}`;
+      }
+
+      busy = false;
+    }
+
+    const btnCapture = document.getElementById('btn-capture');
+    const captureMsg = document.getElementById('capture-msg');
+
+    btnCapture.onclick = async () => {
+      btnCapture.disabled = true;
+      captureMsg.textContent = '';
+      ctxCap.drawImage(video, 0, 0, W, H);
+      const dataUrl = capture.toDataURL('image/png');
+      try {
+        const res = await fetch(`http://localhost:${port}/capture`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: dataUrl }),
+        });
+        const { frame } = await res.json();
+        captureMsg.textContent = `Saved ${frame}`;
+      } catch (e) {
+        captureMsg.textContent = `Error: ${e.message}`;
+      }
+      btnCapture.disabled = false;
+    };
+
+    startCamera().catch(e => { status.textContent = `Camera error: ${e.message}`; });
+  </script>
+</body>
+</html>

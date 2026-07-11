@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Model Evaluation</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #111; color: #eee; font-family: sans-serif; display: flex; height: 100vh; }
+    #content { padding: 24px; flex: 1; overflow: auto; }
+    nav { width: 72px; background: #161616; border-right: 1px solid #2a2a2a; display: flex; flex-direction: column; align-items: center; padding-top: 16px; gap: 4px; flex-shrink: 0; }
+    nav a { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 62px; padding: 10px 0; border-radius: 8px; text-decoration: none; color: #555; font-size: 0.65rem; letter-spacing: 0.05em; text-transform: uppercase; }
+    nav a:hover { background: #222; color: #aaa; }
+    nav a.active { background: #1e2a1e; color: #7cf; }
+    nav a svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    h1 { font-size: 1.1rem; color: #aaa; letter-spacing: 0.05em; margin-bottom: 8px; }
+    #summary { font-size: 0.9rem; color: #7cf; margin-bottom: 24px; }
+    #status  { font-size: 0.8rem; color: #555; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); gap: 20px; }
+    .card { background: #1a1a1a; border-radius: 8px; padding: 12px; }
+    .card-title { font-size: 0.75rem; color: #888; margin-bottom: 8px; display: flex; justify-content: space-between; }
+    .iou-good   { color: #7cf; }
+    .iou-medium { color: #fa3; }
+    .iou-bad    { color: #f55; }
+    .panels { display: flex; gap: 8px; }
+    .panels img { flex: 1; width: 0; border-radius: 4px; object-fit: contain; }
+    .labels { display: flex; gap: 8px; margin-top: 4px; }
+    .labels span { flex: 1; text-align: center; font-size: 0.65rem; color: #666; text-transform: uppercase; letter-spacing: 0.06em; }
+  </style>
+</head>
+<body>
+<nav>
+  <a href="/" title="Preview">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/></svg>
+    Live
+  </a>
+  <a href="/annotate" title="Annotate">
+    <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+    Label
+  </a>
+  <a href="/eval" class="active" title="Evaluation">
+    <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+    Eval
+  </a>
+  <a href="/train" title="Train">
+    <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+    Train
+  </a>
+</nav>
+<div id="content">
+  <h1>Model Evaluation</h1>
+  <div id="summary">Loading…</div>
+  <div id="status"></div>
+  <div class="grid" id="grid"></div>
+</div>
+
+  <script>
+    const port = new URLSearchParams(window.location.search).get('port') || window.location.port || '8000';
+
+    async function load() {
+      document.getElementById('status').textContent = 'Running evaluation (may take a moment if model is stale)…';
+      const res = await fetch(`http://localhost:${port}/eval/data`);
+      const data = await res.json();
+
+      document.getElementById('summary').textContent =
+        `Mean IoU: ${(data.mean_iou * 100).toFixed(1)}%  ·  ${data.results.length} images`;
+      document.getElementById('status').textContent = '';
+
+      const grid = document.getElementById('grid');
+      for (const r of data.results) {
+        const iouPct = (r.iou * 100).toFixed(1);
+        const cls = r.iou >= 0.8 ? 'iou-good' : r.iou >= 0.5 ? 'iou-medium' : 'iou-bad';
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+          <div class="card-title">
+            <span>${r.frame}</span>
+            <span class="${cls}">IoU ${iouPct}%</span>
+          </div>
+          <div class="panels">
+            <img src="/frames/${r.frame}" />
+            <img src="${r.gt}" />
+            <img src="${r.pred}" />
+          </div>
+          <div class="labels">
+            <span>Input</span><span>Ground Truth</span><span>Prediction</span>
+          </div>`;
+        grid.appendChild(card);
+      }
+    }
+
+    load().catch(e => {
+      document.getElementById('summary').textContent = `Error: ${e.message}`;
+    });
+  </script>
+</body>
+</html>
