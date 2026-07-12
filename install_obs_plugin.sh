@@ -22,6 +22,11 @@ mkdir -p "$PLUGIN_BIN/obs-backgroundremoval" "$PLUGIN_DATA/models"
 
 # Plugin .so
 cp "$BUILD_DIR/build/obs-backgroundremoval.so" "$PLUGIN_BIN/"
+# Rewrite RUNPATH so OBS finds libonnxruntime.so.1 in $ORIGIN/obs-backgroundremoval/
+# (the build bakes in the /tmp path which doesn't exist at runtime)
+conda run --no-capture-output -n obs-segmentation patchelf \
+    --set-rpath '$ORIGIN/obs-backgroundremoval:/usr/local/lib' \
+    "$PLUGIN_BIN/obs-backgroundremoval.so"
 
 # ORT runtime libs go in $ORIGIN/obs-backgroundremoval/ (matches RUNPATH in .so)
 cp "$ORT_DIR/lib/libonnxruntime.so.${ORT_VERSION:-1.20.1}"   "$PLUGIN_BIN/obs-backgroundremoval/" 2>/dev/null || \
@@ -38,7 +43,7 @@ cp /tmp/onnxruntime-linux-x64-gpu-1.20.1/lib/libonnxruntime_providers_tensorrt.s
 cp -r "$BUILD_DIR/data/." "$PLUGIN_DATA/"
 
 # Our custom model
-cp "$SCRIPT_DIR/model/segformer_hat.onnx" "$PLUGIN_DATA/models/segformer_hat.onnx"
+cp "$SCRIPT_DIR/model/segformer_hat.onnx" "$PLUGIN_DATA/models/segformer_hat.onnx" 2>/dev/null || true
 
 echo "Plugin installed to $PLUGIN_INSTALL"
 echo "  bin/64bit/obs-backgroundremoval.so"
